@@ -55,7 +55,8 @@ async function main(): Promise<number> {
   const area = (env('INPUT_AREA', 'wcag') || 'wcag') as AreaRule;
   if (!['wcag', 'understanding', 'frame'].includes(area)) throw new Error(`area must be wcag, understanding or frame (got "${area}")`);
   const display = parseDisplay(env('INPUT_DISPLAY', 'auto') || 'auto');
-  const failOn = env('INPUT_FAIL_ON', 'fail');
+  const failOn = env('INPUT_FAIL_ON', 'fail') || 'fail';
+  if (!['fail', 'warn'].includes(failOn)) throw new Error(`fail-on must be fail or warn (got "${failOn}")`);
   const sarifPath = env('INPUT_SARIF', 'stillfield.sarif') || 'stillfield.sarif';
   const reports: Report[] = [];
   const rows: string[] = [];
