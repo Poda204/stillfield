@@ -102,6 +102,10 @@ async function main(argv: string[]): Promise<number> {
     console.error(HELP);
     return 2;
   }
+  const sarifStdout = values.sarif === '-';
+  if (values.json && sarifStdout) {
+    throw new Error('--json and --sarif - both write to stdout; write SARIF to a file when using --json');
+  }
   const area = (values.area ?? 'wcag') as AreaRule;
   if (!['wcag', 'understanding', 'frame'].includes(area)) throw new Error(`--area must be wcag, understanding or frame`);
   if (values.fix && fixOut && inputs.length > 1) {
@@ -118,7 +122,8 @@ async function main(argv: string[]): Promise<number> {
     redBlackFloor: num('red-floor', values['red-floor']),
     timeline: true,
   };
-  const color = !values['no-color'] && process.stdout.isTTY && !values.json;
+  const color = !values['no-color'] && (sarifStdout ? process.stderr.isTTY : process.stdout.isTTY) && !values.json;
+  const printText = sarifStdout ? console.error : console.log;
   const reports: Report[] = [];
   /** One entry per input that produced a report: written by --json and by --out. */
   const jsonOut: unknown[] = [];
@@ -134,11 +139,11 @@ async function main(argv: string[]): Promise<number> {
         report = res.before;
         jsonOut.push({ before: strip(res.before, values.timeline), after: strip(res.after, values.timeline), output: res.output, tries: res.tries });
         if (!values.json) {
-          console.log(values.quiet ? quietLine(res.before) : formatText(res.before, { color }));
-          console.log('');
-          console.log(`Reduced flash version written to ${res.output} (${res.tries.length} ${res.tries.length === 1 ? 'try' : 'tries'}, time constant ${res.tries[res.tries.length - 1].tau} s). Screen of the written file:`);
-          console.log(values.quiet ? quietLine(res.after) : formatText(res.after, { color }));
-          console.log(
+          printText(values.quiet ? quietLine(res.before) : formatText(res.before, { color }));
+          printText('');
+          printText(`Reduced flash version written to ${res.output} (${res.tries.length} ${res.tries.length === 1 ? 'try' : 'tries'}, time constant ${res.tries[res.tries.length - 1].tau} s). Screen of the written file:`);
+          printText(values.quiet ? quietLine(res.after) : formatText(res.after, { color }));
+          printText(
             res.after.wcag231 === 'fail'
               ? 'The written file still fails the screen. Edit the source; the filter could not bring it under the thresholds.'
               : !res.after.complete
@@ -152,7 +157,7 @@ async function main(argv: string[]): Promise<number> {
         report = await screen(input, opts);
         reports.push(report);
         jsonOut.push(strip(report, values.timeline));
-        if (!values.json) console.log(values.quiet ? quietLine(report) : formatText(report, { color }));
+        if (!values.json) printText(values.quiet ? quietLine(report) : formatText(report, { color }));
       }
       if (report.verdict === 'fail' || (values.strict && report.verdict === 'warn')) code = Math.max(code, 1);
       if (values.fix && reports[reports.length - 1].wcag231 === 'fail') code = Math.max(code, 1);
